@@ -1,52 +1,92 @@
-# AMC_company_engagement_rate
+# Engagement Score Prediction
 
-## Overview
-This repository contains code for predicting engagement scores of videos on an online content sharing platform. The engagement score is assigned based on user interaction with the videos, such as likes, comments, and shares. Predicting engagement scores helps improve user interaction and identifies content that appeals to a larger audience.
-## Problem Statement
-ABC is an online platform where users can create, upload, and share videos. The goal is to develop a machine learning approach to predict the engagement score of a video on a user level.
-## Dataset
-### Train Data
-- **row_id:** Unique identifier of the row
-- **user_id:** Unique identifier of the user
-- **category_id:** Category of the video
-- **video_id:** Unique identifier of the video
-- **age:** Age of the user
-- **gender:** Gender of the user (Male and Female)
-- **profession:** Profession of the user (Student, Working Professional, Other)
-- **followers:** No. of users following a particular category
-- **views:** Total views of the videos present in the particular category
-- **engagement_score:** Engagement score of the video for a user
-### Test Data
-- Similar structure to the train data without the engagement_score
-## Table of Contents
-1. **Importing the Relevant Libraries**
-2. **Data Inspection**
-3. **Data Cleaning**
-4. **Exploratory Data Analysis**
-5. **Building Model**
-## Code Overview
-### Data Inspection
-- Loaded train and test datasets.
-- Checked shape and null value ratios.
-- Explored data types, categorical, and numerical features.
-### Exploratory Data Analysis (EDA)
-- Visualized categorical features.
-- Examined distribution plots for various numerical features.
-- Treated outliers.
-### Building Model
-- Label-encoded categorical features.
-- Split data into features (X) and target (y).
-- Used Linear Regression model.
-- Evaluated the model using Root Mean Squared Error.
-## Model Evaluation
-- Utilized a Linear Regression model.
-- Calculated and visualized correlation matrix.
-- Plotted count distribution for different features.
-- Generated bar plots to show the relationship between profession and engagement_score.
-## Submission
-- Created a submission file.
-- Made predictions using the trained model on the test set.
-- Ensured only positive predictions for the target variable.
-## Conclusion
-This project focuses on predicting engagement scores using a machine learning model, providing insights into user interactions and preferences on the ABC content sharing platform.
-Feel free to explore the code and adapt it to your specific needs.
+## Predict how engaging a video is for a particular user on an online video-sharing platform, using user details, video category information and per-user history. The final model is a LightGBM regressor with per-user target features and reaches a validation RMSE of about 0.63.
+
+## 1. Problem statement
+
+ABC is an online content sharing platform where users create, upload and share videos (entertainment, education, sports, technology and more, up to 10 minutes each). Users can like, comment and share videos. Based on a user's interaction with a video, an engagement score is assigned to that video for that user.
+
+Understanding the engagement score shows which content appeals to which users and helps the platform keep a larger audience engaged.
+
+### Task: regression, predicting engagement_score (a value from 0 to 5) for every row of the test set.
+Metric used in this project: RMSE (root mean squared error). Lower is better.
+### 2. Dataset
+File	Rows	Description
+train.csv	89,197	Features plus the target engagement_score
+test.csv	11,121	Same features, no target
+sample_submission.csv	11,121	Format of the submission file
+#### Column	Meaning
+#### row_id	Unique identifier of the row
+#### user_id	Unique identifier of the user
+#### category_id	Category of the video
+#### video_id	Unique identifier of the video
+#### age	Age of the user
+#### gender	Gender of the user (Male, Female)
+#### profession	Student, Working Professional or Other
+#### followers	Number of users following the category
+#### views	Total views of the videos in the category
+#### engagement_score	Target: engagement of the video for the user
+
+### What the data shows:
+
+There are no missing values and no duplicate rows.
+Every user_id, category_id and video_id in the test set also appears in the training set.
+Each user appears about 3 times in the training data. Scores of the same user are close to each other (typical standard deviation 0.45) compared with all rows (0.86), so a user's other scores are a strong signal.
+Men, students and younger users have higher average scores.
+### 3. Approach
+Inspection and cleaning: check missing values, duplicates, consistent labels in train and test. No cleaning was needed. Scores of exactly 0 are valid.
+Exploratory analysis: distributions, score by gender, profession and age group, correlation heatmap.
+Feature engineering:
+row_id is dropped because it is only a counter and the test row_id values lie outside the training range.
+gender and profession become fixed 0/1 columns, so train and test always have the same columns.
+category_id and video_id are kept for the tree model.
+Per-user features: the mean score and the number of the user's other rows. For training rows these are built out-of-fold, so a row never sees its own target (no leakage).
+Validation: 5-fold cross-validation where the user features are rebuilt inside every fold.
+Final model: LightGBM trained on all training data. Predictions are clipped to the valid range of 0 to 5.
+### 4. Results
+Approach	RMSE
+Predicting the average score	0.862
+Version 1: Linear Regression on all raw columns	0.750
+Linear Regression, one-hot category_id and video_id, no row_id	0.702
+LightGBM, no user features	0.686
+LightGBM with per-user features (60/40 split)	0.640
+Final pipeline, 5-fold cross-validation	0.631
+
+Per-fold RMSE of the final pipeline: 0.631, 0.630, 0.639, 0.624, 0.631.
+
+### 5. Important fixes: what was wrong in version 1
+#	Problem in version 1	Why it was wrong	Fix
+1	The model cells were missing (LR, features, y_pred used but never created)	The notebook could not run from top to bottom	Complete, runnable pipeline
+2	row_id used as a feature	It is only an identifier, and test values are outside the training range	Dropped
+3	category_id and video_id fed as numbers to Linear Regression	Linear models assume ID 40 is "more" than ID 20, which is meaningless	Tree model, or one-hot encoding
+4	LabelEncoder fitted separately on the test set	Test categories can get different numbers than in train	Fixed 0/1 columns built the same way for both
+5	The user's history was ignored	Users repeat (about 3 rows each) and their scores are similar	Out-of-fold per-user mean and count
+6	np.object, deprecated distplot and positional countplot	Fail or warn on current libraries	Updated plotting code
+### 6. How to run
+bash
+git clone <your-repo-url>
+cd <repo-name>
+pip install pandas numpy scikit-learn lightgbm matplotlib seaborn jupyter
+jupyter notebook Engagement_score_corrected.ipynb
+
+Keep train.csv, test.csv and sample_submission.csv in the same folder as the notebook. Running all cells prints the validation scores and writes my_submission_improved.csv.
+
+### 7. Repository structure
+├── Engagement_score_corrected.ipynb   # final notebook, split into steps
+├── engagement_model_corrected.py      # same pipeline as a plain script
+├── train.csv
+├── test.csv
+├── sample_submission.csv
+├── my_submission_improved.csv         # predictions for the test set
+└── README.md
+
+If you keep the first notebook (AMC_first_model.ipynb), move it to an old_version/ folder and mention that it contains the problems listed in section 5.
+
+### 8. Future improvements
+Tune the LightGBM settings with GridSearchCV or Optuna.
+Add more user and video history features, such as the average score of each video and each category, or the user's average score per category.
+Try other models (XGBoost, CatBoost) and blend them.
+Add the official competition metric if it is not RMSE.
+### 9. Tech stack
+
+Python, pandas, NumPy, scikit-learn, LightGBM, Matplotlib, Seaborn, Jupyter Notebook.
